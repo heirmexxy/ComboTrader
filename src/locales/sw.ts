@@ -236,7 +236,7 @@ const sw: Record<string, string> = {
   'common.save': 'Hifadhi', 'common.cancel': 'Ghairi', 'common.back': 'Rudi', 'common.yes': 'Ndiyo', 'common.no': 'Hapana', 'common.months': 'miezi',
   'common.optional': 'si lazima', 'common.loading': 'Inapakia…', 'common.close': 'Funga', 'common.copy': 'Nakili', 'common.status': 'Hali',
   // Cookie consent & delayed payouts
-  'cookie.text': 'Tunatumia vidakuzi muhimu kuendesha ComboTrader. Ukiruhusu, tunatumia pia vidakuzi vya gumzo la moja kwa moja.',
+  'cookie.text': 'Tunatumia vidakuzi muhimu kuendesha ComboTrader. Ukiruhusu, tunatumia pia vidakuzi vya gumzo la moja kwa moja na kupima matangazo yetu.',
   'cookie.accept': 'Kubali vyote',
   'cookie.essential': 'Muhimu pekee',
   'cookie.more': 'Taarifa ya vidakuzi',

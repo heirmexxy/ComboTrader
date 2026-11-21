@@ -236,7 +236,7 @@ const ar: Record<string, string> = {
   'common.save': 'حفظ', 'common.cancel': 'إلغاء', 'common.back': 'رجوع', 'common.yes': 'نعم', 'common.no': 'لا', 'common.months': 'أشهر',
   'common.optional': 'اختياري', 'common.loading': 'جارٍ التحميل…', 'common.close': 'إغلاق', 'common.copy': 'نسخ', 'common.status': 'الحالة',
   // Cookie consent & delayed payouts
-  'cookie.text': 'نستخدم ملفات تعريف ارتباط أساسية لتشغيل ComboTrader. وبإذنك نستخدم أيضًا ملفات تعريف ارتباط للدردشة المباشرة.',
+  'cookie.text': 'نستخدم ملفات تعريف ارتباط أساسية لتشغيل ComboTrader. وبإذنك نستخدم أيضًا ملفات تعريف ارتباط للدردشة المباشرة ولقياس إعلاناتنا.',
   'cookie.accept': 'قبول الكل',
   'cookie.essential': 'الأساسية فقط',
   'cookie.more': 'إشعار ملفات تعريف الارتباط',

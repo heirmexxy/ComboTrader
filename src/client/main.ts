@@ -1,6 +1,6 @@
 // Small progressive enhancements. Every page works without this script.
 type Boot = {
-  lang: string; csrf: string; feed: boolean; vapid: string | null; loggedIn: boolean; assistant?: boolean;
+  lang: string; csrf: string; feed: boolean; vapid: string | null; loggedIn: boolean; assistant?: boolean; pixel?: string | null;
   tawk: { property: string; widget: string; name?: string; email?: string; hash?: string } | null;
   s: Record<string, string>;
 };
@@ -228,6 +228,25 @@ function loadTawk() {
   s.setAttribute('crossorigin', '*');
   document.body.append(s);
 }
+// Meta Pixel: measures whether Facebook/Instagram ads lead to sign-ups. Loads only with "Accept all".
+let pixelLoaded = false;
+function loadPixel() {
+  if (!boot.pixel || pixelLoaded) return;
+  pixelLoaded = true;
+  const w = window as any;
+  if (!w.fbq) {
+    const n: any = (w.fbq = function (...args: unknown[]) { n.callMethod ? n.callMethod(...args) : n.queue.push(args); });
+    if (!w._fbq) w._fbq = n;
+    n.push = n; n.loaded = true; n.version = '2.0'; n.queue = [];
+    const s = document.createElement('script');
+    s.async = true; s.src = 'https://connect.facebook.net/en_US/fbevents.js';
+    document.head.append(s);
+  }
+  w.fbq('init', boot.pixel);
+  w.fbq('track', 'PageView');
+  const m = document.cookie.match(/(?:^|; )ct_px=(CompleteRegistration|Lead)/);
+  if (m) { w.fbq('track', m[1]); document.cookie = `ct_px=; Path=/; Max-Age=0${location.protocol === 'https:' ? '; Secure' : ''}`; }
+}
 function showCookieBanner() {
   const b = $('#cookie-banner');
   if (!b) return;
@@ -237,14 +256,14 @@ function showCookieBanner() {
   const row = document.createElement('div');
   const yes = document.createElement('button'); yes.type = 'button'; yes.className = 'btn btn-gold btn-sm'; yes.textContent = boot.s.cookieAccept;
   const no = document.createElement('button'); no.type = 'button'; no.className = 'btn btn-ghost btn-sm'; no.textContent = boot.s.cookieEssential;
-  yes.onclick = () => { setConsent('all'); b.hidden = true; loadTawk(); document.dispatchEvent(new Event('ct-consent')); };
-  no.onclick = () => { const had = getConsent() === 'all'; setConsent('essential'); b.hidden = true; document.dispatchEvent(new Event('ct-consent')); if (had && tawkLoaded) location.reload(); };
+  yes.onclick = () => { setConsent('all'); b.hidden = true; loadTawk(); loadPixel(); document.dispatchEvent(new Event('ct-consent')); };
+  no.onclick = () => { const had = getConsent() === 'all'; setConsent('essential'); b.hidden = true; document.dispatchEvent(new Event('ct-consent')); if (had && (tawkLoaded || pixelLoaded)) location.reload(); };
   row.append(yes, no);
   b.append(p, row);
   b.hidden = false;
 }
 $$('[data-cookie-settings]').forEach((x) => x.addEventListener('click', showCookieBanner));
-if (getConsent() === 'all') loadTawk();
+if (getConsent() === 'all') { loadTawk(); loadPixel(); }
 else if (!getConsent() && !location.pathname.startsWith('/admin')) showCookieBanner();
 
 // Admin lot form: show the title, code and description that will be generated while those fields are blank.

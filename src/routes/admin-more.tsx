@@ -3,6 +3,7 @@ import { get, post } from '../lib/router';
 import { translate } from '../lib/i18n';
 import { render } from '../views/render';
 import { AdminLayout } from '../views/layout';
+import { metaPixelId } from '../lib/tracking';
 import { Box, Kpis, Table, Act, F, Form, N, D, S, naira } from '../views/admin/ui';
 import { Csrf } from '../views/components';
 import { q, now } from '../lib/db';
@@ -337,6 +338,12 @@ get('/admin/marketing', 'admin:content', (c) => {
       <Table rows={camps} cols={[['Campaign', (r) => <><b>{r.k.replace('_', ' ')}</b><br /><span className="muted small">{CAMPAIGN_DESC[r.k]}</span></>], ['Sent (30 days)', (r) => r.sent], ['Clicks', (r) => r.clicks], ['Worked', (r) => r.sent ? `${r.worked}` : '—'], ['Versions being tested', (r) => r.variants]]} />
       <p className="muted small">“Worked” means the person clicked or made a trade within a week. With two or more versions, each is tried about 15 times, then the best one is used. Champions can unsubscribe from these emails; messages about their own trades still arrive.</p>
     </Box>
+    <Box title="Meta Pixel (Facebook and Instagram ads)" id="pixel">
+      <p className="muted small">{metaPixelId() ? <>Pixel <b>{metaPixelId()}</b> is on. It loads only for visitors who choose “Accept all” on the cookie banner, and never on admin pages. It records page views, <b>CompleteRegistration</b> (a new sign-up) and <b>Lead</b> (a waitlist sign-up). No names, emails, phone numbers or money details are sent to Meta.</> : <>No Pixel yet. In Meta Events Manager, create a Pixel (a “dataset”) for www.combotrader.com.ng, copy its ID (a long number), and paste it here.</>}</p>
+      <Form action="/admin/marketing/pixel" submit="Save Pixel ID">
+        <F label="Pixel ID" name="meta_pixel_id" value={s.meta_pixel_id} hint="Numbers only. Leave empty to switch the Pixel off." />
+      </Form>
+    </Box>
     <Box title="Settings" id="settings"><Form action="/admin/marketing/settings" submit="Save">
       <F label="Social posts per week" name="social_posts_per_week" type="number" value={s.social_posts_per_week} hint="New Trade Lots are always posted the day they open." />
       <F label="Posting hour (Lagos time, 0–23)" name="social_post_hour" type="number" value={s.social_post_hour} />
@@ -375,6 +382,13 @@ post('/admin/marketing/posts/:id/done', 'admin:content', (c) => {
   if (res[ch]) res[ch].done = now();
   q.run('UPDATE social_posts SET results=? WHERE id=?', JSON.stringify(res), p.id);
   c.back('/admin/marketing', ['ok', 'Marked as posted.']);
+});
+post('/admin/marketing/pixel', 'admin:content', (c) => {
+  const id = c.str('meta_pixel_id', 40).replace(/\s+/g, '');
+  if (id && !/^\d{8,20}$/.test(id)) return c.back('/admin/marketing#pixel', ['error', 'A Pixel ID is a number of 8 to 20 digits, for example 1234567890123456.']);
+  setSetting('meta_pixel_id', id);
+  audit(c.user!.id, 'marketing.pixel', undefined, id || 'off', c.ip);
+  c.back('/admin/marketing#pixel', ['ok', id ? 'Meta Pixel saved. It is live on the site now.' : 'Meta Pixel switched off.']);
 });
 post('/admin/marketing/settings', 'admin:content', (c) => {
   const list = (k: string, allowed: readonly string[]) => (Array.isArray(c.body[k]) ? c.body[k] : [c.body[k]]).filter((x: unknown) => typeof x === 'string' && allowed.includes(x)).join(',');

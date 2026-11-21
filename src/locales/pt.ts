@@ -236,7 +236,7 @@ const pt: Record<string, string> = {
   'common.save': 'Guardar', 'common.cancel': 'Cancelar', 'common.back': 'Voltar', 'common.yes': 'Sim', 'common.no': 'Não', 'common.months': 'meses',
   'common.optional': 'opcional', 'common.loading': 'A carregar…', 'common.close': 'Fechar', 'common.copy': 'Copiar', 'common.status': 'Estado',
   // Cookie consent & delayed payouts
-  'cookie.text': 'Usamos cookies essenciais para a ComboTrader funcionar. Com a sua autorização, usamos também cookies para o chat ao vivo.',
+  'cookie.text': 'Usamos cookies essenciais para a ComboTrader funcionar. Com a sua autorização, usamos também cookies para o chat ao vivo e para medir os nossos anúncios.',
   'cookie.accept': 'Aceitar todos',
   'cookie.essential': 'Apenas essenciais',
   'cookie.more': 'Aviso de cookies',

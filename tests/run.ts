@@ -1423,5 +1423,25 @@ await t('placeholders survive translation', () => {
   }
 });
 
+await t('Meta Pixel: only a valid ID turns it on; a sign-up leaves a one-hour, non-personal marker; the security policy allows Meta', async () => {
+  const tr = await import('../src/lib/tracking');
+  const fs = await import('node:fs');
+  setSetting('meta_pixel_id', '');
+  eq(tr.metaPixelId(), null, 'off by default');
+  const cookies: string[] = [];
+  const fake: any = { setCookie: (n: string, v: string, o: any) => cookies.push(`${n}=${v};${o.httpOnly === false ? 'js' : 'http'};${o.maxAge}`) };
+  tr.pixelEvent(fake, 'CompleteRegistration');
+  eq(cookies.length, 0, 'no marker while the Pixel is off');
+  setSetting('meta_pixel_id', 'abc123');
+  eq(tr.metaPixelId(), null, 'letters are rejected');
+  setSetting('meta_pixel_id', ' 1234567890123456 ');
+  eq(tr.metaPixelId(), '1234567890123456');
+  tr.pixelEvent(fake, 'CompleteRegistration');
+  eq(cookies[0], 'ct_px=CompleteRegistration;js;3600');
+  eq(fs.readFileSync('src/server.ts', 'utf8').includes('https://connect.facebook.net'), true, 'CSP allows the Pixel script');
+  eq(fs.readFileSync('src/client/main.ts', 'utf8').includes("if (getConsent() === 'all') { loadTawk(); loadPixel(); }"), true, 'Pixel loads only with Accept all');
+  setSetting('meta_pixel_id', '');
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

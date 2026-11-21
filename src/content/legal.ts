@@ -131,6 +131,7 @@ We do not knowingly collect data from anyone under 18.
 | Send the newsletter and marketing | Consent (you can withdraw at any time) |
 | Show your first name and city in the live activity feed | Consent (opt in at sign-up; change in your profile) |
 | Live chat cookies (tawk.to) | Consent through the cookie banner |
+| Measuring our Facebook and Instagram ads (Meta Pixel) | Consent through the cookie banner |
 | Improve and secure the Platform | Legitimate interest |
 
 We do not make decisions about you based solely on automated processing that have legal or similarly significant effects. Large price movements and some withdrawals are reviewed by a person.
@@ -139,6 +140,7 @@ We do not make decisions about you based solely on automated processing that hav
 - **Paystack** — payments, transfers and identity checks
 - **Email and SMS providers** — [Resend/Brevo, Termii] — to send you messages
 - **tawk.to** — live chat, only if you accept chat cookies
+- **Meta (Meta Pixel)** — only if you choose **Accept all**: Meta learns that your browser visited ComboTrader pages and whether you signed up, so we can see which ads work. We do not send Meta your name, email, phone or any account or money details
 - **Meta (WhatsApp)** — if you message us on WhatsApp or turn on WhatsApp updates
 - **Anthropic** — an AI service that drafts support replies and internal reports; it receives only the question and the account details needed to answer it, under a data processing agreement, and does not use them to train its models [confirm in the signed terms]
 - **Hosting provider** — [name and location]
@@ -217,15 +219,17 @@ These are needed for the Platform to work and do not require consent.
 | \`flash\` | Shows one-off messages after an action | 1 minute |
 | \`ref\` | Remembers who referred you | 30 days |
 | \`ct_consent\` | Remembers your cookie choice | 1 year |
+| \`ct_px\` | Remembers for one hour that you just signed up, so it can be counted if you accept ad measurement; it holds no personal details | 1 hour |
 
 ## Optional cookies (only with your consent)
 | Provider | Purpose |
 | --- | --- |
 | tawk.to | Live chat: keeps your conversation going across pages |
+| Meta (\`_fbp\`, \`_fbc\`) | Measures whether our Facebook and Instagram ads lead to sign-ups (kept up to 90 days) |
 
-Live chat loads only if you choose **Accept all** on the cookie banner. You can change your choice at any time with **Cookie settings** in the footer.
+Live chat and the Meta Pixel load only if you choose **Accept all** on the cookie banner. You can change your choice at any time with **Cookie settings** in the footer.
 
-We do not use advertising or tracking cookies.
+We do not use any other advertising or tracking cookies, and we never share your name, contact or money details with advertisers.
 
 ## Device storage
 The installable app stores page files on your device so it opens quickly and can show an offline page. It does not store your personal or financial data.`,

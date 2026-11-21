@@ -15,6 +15,7 @@ import crypto from 'node:crypto';
 import { FaXTwitter, FaFacebook, FaLinkedin, FaInstagram, FaTelegram } from 'react-icons/fa6';
 import { LuArrowLeftRight, LuMenu, LuGlobe, LuBell, LuHouse, LuWheat, LuReceipt, LuWallet, LuGift, LuUser, LuLock, LuLifeBuoy, LuUsersRound, LuLogOut, LuSettings, LuDownload, LuPause, LuPiggyBank, LuHeartHandshake, LuArrowLeft } from 'react-icons/lu';
 import { workerState } from '../lib/alerts';
+import { metaPixelId } from '../lib/tracking';
 
 export const ASSET_V = String(Date.now()).slice(-8);
 
@@ -98,7 +99,7 @@ function Boot({ withFeed = true }: { withFeed?: boolean }) {
     }
   }
   const boot = {
-    lang: c.lang, csrf: c.csrf, feed: withFeed && settings().feed_enabled, tawk, vapid: config.vapidPublic || null, loggedIn: !!c.user, assistant: assistantOn(),
+    lang: c.lang, csrf: c.csrf, feed: withFeed && settings().feed_enabled, tawk, vapid: config.vapidPublic || null, loggedIn: !!c.user, assistant: assistantOn(), pixel: c.path.startsWith('/admin') ? null : metaPixelId(),
     s: { install: c.t('install.banner'), installBtn: c.t('install.button'), later: c.t('install.later'), copied: c.t('ref.copied'), pwShow: c.t('pw.show'), pwHide: c.t('pw.hide'), close: c.t('feed.close'),
       pushOn: c.t('notif.push_on'), pushNo: c.t('notif.push_unsupported'), pushBlocked: c.t('notif.push_blocked'), pushFail: c.t('notif.push_failed'), chatError: c.t('chat.error'), chatLive: c.t('chat.person_live'), chatThinking: c.t('chat.thinking'), months: c.t('common.months'), pause: c.t('ticker.pause'), play: c.t('ticker.play'),
       cookieText: c.t('cookie.text'), cookieAccept: c.t('cookie.accept'), cookieEssential: c.t('cookie.essential'), cookieMore: c.t('cookie.more'),

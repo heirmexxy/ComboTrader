@@ -2,6 +2,7 @@
 import crypto from 'node:crypto';
 import { q, now } from './db';
 import { config } from './config';
+import { settings } from './settings';
 import { randomToken } from './util';
 import type { Ctx } from './http';
 
@@ -67,3 +68,16 @@ export function followLink(c: Ctx, code: string) {
 }
 /** Sign-ups credited to a tracked link (campaign ends with #<link id>). */
 export const signupsFor = (linkId: number) => Number(q.val("SELECT COUNT(*) FROM users WHERE acq_campaign LIKE ?", `%#${linkId}`) ?? 0);
+
+
+/** Meta Pixel: a valid Pixel ID, or null when none is set. */
+export function metaPixelId(): string | null {
+  const id = String(settings().meta_pixel_id || '').trim();
+  return /^\d{8,20}$/.test(id) ? id : null;
+}
+/** Events the browser may send to the Meta Pixel after a server-side action. */
+export const PIXEL_EVENTS = ['CompleteRegistration', 'Lead'] as const;
+/** Remembers one conversion for an hour; the page sends it to Meta only if the visitor accepted all cookies. */
+export function pixelEvent(c: Ctx, ev: (typeof PIXEL_EVENTS)[number]) {
+  if (metaPixelId()) c.setCookie('ct_px', ev, { httpOnly: false, maxAge: 3600 });
+}

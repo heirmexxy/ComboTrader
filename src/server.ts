@@ -33,18 +33,18 @@ import { sendEmail, emailShell } from './lib/notify';
 const MIME: Record<string, string> = {
   '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
   '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.json': 'application/json',
-  '.pdf': 'application/pdf', '.txt': 'text/plain; charset=utf-8', '.woff2': 'font/woff2',
+  '.pdf': 'application/pdf', '.mp4': 'video/mp4', '.zip': 'application/zip', '.txt': 'text/plain; charset=utf-8', '.woff2': 'font/woff2',
 };
 const PUBLIC_DIR = path.resolve('public');
 const UPLOADS_DIR = path.resolve(config.uploadsDir, 'public');
 
 const CSP = [
   "default-src 'self'",
-  "script-src 'self' https://embed.tawk.to https://*.tawk.to https://cdn.jsdelivr.net",
+  "script-src 'self' https://embed.tawk.to https://*.tawk.to https://cdn.jsdelivr.net https://connect.facebook.net",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://*.tawk.to https://cdn.jsdelivr.net",
   "font-src 'self' https://fonts.gstatic.com https://*.tawk.to https://cdn.jsdelivr.net data:",
-  "img-src 'self' data: blob: https://*.tawk.to https://cdn.jsdelivr.net https://tawk.link",
-  "connect-src 'self' https://*.tawk.to wss://*.tawk.to",
+  "img-src 'self' data: blob: https://*.tawk.to https://cdn.jsdelivr.net https://tawk.link https://www.facebook.com",
+  "connect-src 'self' https://*.tawk.to wss://*.tawk.to https://www.facebook.com https://connect.facebook.net",
   "frame-src https://*.tawk.to",
   "media-src 'self' https://*.tawk.to",
   "form-action 'self' https://checkout.paystack.com https://accounts.google.com",
@@ -60,7 +60,10 @@ function serveFile(c: Ctx, root: string, rel: string, cache: string) {
   const etag = `"${st.size.toString(36)}-${st.mtimeMs.toString(36)}"`;
   if (c.req.headers['if-none-match'] === etag) { c.res.writeHead(304); c.res.end(); c.done = true; return true; }
   c.done = true;
-  c.res.writeHead(200, { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Content-Length': st.size, 'Cache-Control': cache, ETag: etag, 'X-Content-Type-Options': 'nosniff' });
+  const headers: Record<string, string | number> = { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Content-Length': st.size, 'Cache-Control': cache, ETag: etag, 'X-Content-Type-Options': 'nosniff' };
+  // Ad creatives and zips download as files (phones otherwise open them in a viewer, or save them with the wrong type).
+  if (rel.startsWith('/brand/ads/') || file.endsWith('.zip')) headers['Content-Disposition'] = `attachment; filename="${path.basename(file).replace(/[^\w.-]/g, '')}"`;
+  c.res.writeHead(200, headers);
   if (c.method === 'HEAD') c.res.end(); else fs.createReadStream(file).pipe(c.res);
   return true;
 }
@@ -86,7 +89,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
   try {
     const p = c.path;
     // Static assets
-    if ((c.method === 'GET' || c.method === 'HEAD') && /\.(css|js|png|jpe?g|webp|svg|ico|webmanifest|json|txt|woff2)$/.test(p) && !p.startsWith('/api/')) {
+    if ((c.method === 'GET' || c.method === 'HEAD') && /\.(css|js|png|jpe?g|webp|svg|ico|webmanifest|json|txt|woff2|mp4|zip)$/.test(p) && !p.startsWith('/api/')) {
       const cache = p === '/sw.js' || p === '/manifest.webmanifest' ? 'no-cache' : /\?v=/.test(c.url.search) || p.startsWith('/icons/') || p.startsWith('/img/') ? 'public, max-age=31536000, immutable' : 'public, max-age=3600';
       if (p.startsWith('/uploads/') ? serveFile(c, UPLOADS_DIR, p.slice('/uploads/'.length), 'public, max-age=604800') : serveFile(c, PUBLIC_DIR, p, cache)) return;
     }

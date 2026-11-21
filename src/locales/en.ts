@@ -246,7 +246,7 @@ const en = {
   'common.save': 'Save', 'common.cancel': 'Cancel', 'common.back': 'Back', 'common.yes': 'Yes', 'common.no': 'No', 'common.months': 'months',
   'common.optional': 'optional', 'common.loading': 'Loading…', 'common.close': 'Close', 'common.copy': 'Copy', 'common.status': 'Status',
   // Cookie consent & delayed payouts
-  'cookie.text': 'We use essential cookies to run ComboTrader. With your permission we also use cookies for live chat.',
+  'cookie.text': 'We use essential cookies to run ComboTrader. With your permission we also use cookies for live chat and to measure our ads.',
   'cookie.accept': 'Accept all',
   'cookie.essential': 'Essential only',
   'cookie.more': 'Cookie notice',

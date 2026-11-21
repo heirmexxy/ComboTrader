@@ -12,7 +12,7 @@ import { COUNTRY_CODES } from '../lib/geo';
 import { config } from '../lib/config';
 import { HttpError, type Ctx, type User } from '../lib/http';
 import { audit } from '../lib/audit';
-import { sourceOf } from '../lib/tracking';
+import { sourceOf, pixelEvent } from '../lib/tracking';
 import { sendEmailCode, checkEmailCode, showCodeOnScreen, maskEmail } from '../lib/emailcode';
 /** Admins need an emailed code at every sign-in (production; ADMIN_REQUIRE_2FA=false turns it off). */
 const needsLoginCode = (u: User) => u.role === 'admin' && config.adminRequire2fa;
@@ -77,6 +77,7 @@ post('/signup', 'guest', (c) => {
     feedOptIn: v.feed_opt_in === 'on',
   });
   attribute(c, id);
+  pixelEvent(c, 'CompleteRegistration');
   const u = userById(id)!;
   createSession(c, id, { remember: true });
   logLogin(c, id, u.email, true);
@@ -234,6 +235,7 @@ get('/auth/google/callback', 'public', async (c) => {
     const ref = c.cookies.ref ? q.get<{ id: number }>('SELECT id FROM users WHERE referral_code=?', c.cookies.ref) : undefined;
     const id = createUser({ email: claims.email, first_name: claims.given_name || 'Champion', last_name: claims.family_name || '', country: 'NG', lang: c.lang, googleId: claims.sub, referredBy: ref?.id ?? null });
     attribute(c, id);
+    pixelEvent(c, 'CompleteRegistration');
     u = userById(id)!;
     notify(u, 'welcome', {}, { link: '/app', email: false });
     fresh = true;

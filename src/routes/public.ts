@@ -12,7 +12,7 @@ import { faqsFor, postsFor, postBySlug, md } from '../lib/content';
 import { feedItems } from '../lib/feed';
 import { isLang, translate } from '../lib/i18n';
 import { isEmail, randomToken, hmac, safeEqual } from '../lib/util';
-import { followLink, sourceOf } from '../lib/tracking';
+import { followLink, sourceOf, pixelEvent } from '../lib/tracking';
 import { queueEmail, emailShell } from '../lib/notify';
 import { config } from '../lib/config';
 import { HttpError, type Ctx } from '../lib/http';
@@ -108,7 +108,7 @@ post('/waitlist', 'public', (c) => {
   const exists = c.user
     ? q.get('SELECT 1 FROM waitlist WHERE user_id=? AND commodity=? AND notified_at IS NULL', c.user.id, commodity)
     : q.get('SELECT 1 FROM waitlist WHERE email=? AND commodity=? AND notified_at IS NULL', email, commodity);
-  if (!exists) q.insert('waitlist', { user_id: c.user?.id ?? null, email, commodity, created_at: now() });
+  if (!exists) { q.insert('waitlist', { user_id: c.user?.id ?? null, email, commodity, created_at: now() }); pixelEvent(c, 'Lead'); }
   const name = commodity === 'any' ? c.t('lot.any_commodity').toLowerCase() : q.val<string>('SELECT name FROM commodities WHERE code=?', commodity) || commodity;
   c.back('/lots', ['ok', commodity === 'any' ? c.t('lot.waitlist_ok_any') : c.t('lot.waitlist_ok', { commodity: name })]);
 });
