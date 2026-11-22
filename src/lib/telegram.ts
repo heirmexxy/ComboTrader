@@ -63,13 +63,43 @@ function flagForTeam(chatId: string, name: string, text: string, userId: number 
   if (ex && ex.status === 'needs_person' && Date.now() - new Date(ex.updated_at).getTime() < 6 * 3600e3) return;
   const subject = `Telegram needs a person: ${name || chatId}`;
   for (const a of q.all<any>("SELECT email FROM users WHERE role='admin' AND status='active' AND (admin_roles LIKE '%super%' OR admin_roles LIKE '%support%')"))
-    queueEmail(a.email, subject, emailShell(subject, `<p>${escapeHtml(name || 'Someone')} on Telegram:</p><p>${escapeHtml(text.slice(0, 600))}</p>`, { label: 'Open website chats', url: `${config.baseUrl}/admin/chats` }));
+    queueEmail(a.email, subject, emailShell(subject, `<p>${escapeHtml(name || 'Someone')} on Telegram:</p><p>${escapeHtml(text.slice(0, 600))}</p>`, { label: 'Open the conversation and reply', url: `${config.baseUrl}/admin/telegram/chat/${encodeURIComponent(chatId)}` }));
 }
 
 const CMD: Record<string, RegExp> = {
   menu: /^\/?(start|menu|help|hi|hello|hey|0)$/i, lots: /^\/?(lots|5|open lots)$/i, person: /^\/?(person|human|7|support)$/i,
   balance: /^\/?(balance|wallet|1)$/i, trades: /^\/?(trades|2)$/i, payout: /^\/?(payout|3)$/i, stop: /^\/?(stop|unsubscribe)$/i,
 };
+
+/** The last few messages of a Telegram conversation, oldest first, so Adaeze knows what was said. */
+function recentTelegram(chatId: string) {
+  return q.all<any>('SELECT direction, body FROM tg_messages WHERE chat_id=? ORDER BY id DESC LIMIT 8', chatId).reverse().map((m) => `${m.direction === 'in' ? 'them' : 'us'}: ${String(m.body || '').slice(0, 300)}`);
+}
+/** A team member replies to a Telegram conversation from the admin. */
+export async function replyOnTelegram(chatId: string, text: string, admin: { id: number; first_name: string }) {
+  const body = text.trim();
+  if (!body) throw new Error('Write a reply first.');
+  const tg = q.get<any>('SELECT * FROM tg_chats WHERE chat_id=?', chatId);
+  if (!tg) throw new Error('No such Telegram conversation.');
+  if (tg.opted_out) throw new Error('This person sent /stop, so we cannot message them.');
+  if (!tgLive()) throw new Error('The Telegram bot is not connected (no TELEGRAM_BOT_TOKEN).');
+  await sendTelegram(chatId, `${admin.first_name} (ComboTrader team):\n${body}`);
+  const ch = q.get<any>("SELECT id FROM chats WHERE source='telegram' AND external_id=?", chatId);
+  const id = ch ? ch.id : q.insert('chats', { token: crypto.randomBytes(12).toString('hex'), source: 'telegram', external_id: chatId, user_id: tg.user_id ?? null, name: tg.name || null, lang: tg.lang || 'en', page: 'Telegram', status: 'with_person', created_at: now(), updated_at: now() }).id;
+  q.insert('chat_messages', { chat_id: id, sender: 'person', body: body.slice(0, 2000), created_at: now() });
+  q.run("UPDATE chats SET status='with_person', updated_at=? WHERE id=?", now(), id);
+  audit(admin.id, 'telegram.reply', chatId);
+}
+/** Telegram conversations for the admin inbox, newest first. */
+export function telegramConversations(filter: 'attention' | 'all', limit = 100) {
+  return q.all<any>(`SELECT c.*, ch.status chat_status, ch.id chat_row,
+      (SELECT body FROM tg_messages m WHERE m.chat_id=c.chat_id ORDER BY m.id DESC LIMIT 1) last_body,
+      (SELECT direction FROM tg_messages m WHERE m.chat_id=c.chat_id ORDER BY m.id DESC LIMIT 1) last_dir,
+      (SELECT COUNT(*) FROM tg_messages m WHERE m.chat_id=c.chat_id AND m.direction='in') n_in
+    FROM tg_chats c LEFT JOIN chats ch ON ch.source='telegram' AND ch.external_id=c.chat_id
+    ${filter === 'attention' ? "WHERE ch.status IN ('needs_person','with_person')" : ''}
+    ORDER BY c.last_at DESC LIMIT ?`, limit);
+}
 
 /** Replies to one message from Telegram. */
 export async function handleTelegram(msg: any): Promise<string> {
@@ -125,8 +155,11 @@ export async function handleTelegram(msg: any): Promise<string> {
     if (cmd === 'payout') return t('wa.next_payout', { lot: rows[0].title, date: fmtDate(tl, rows[0].matures_at), amount: fmtNGN(rows[0].amount) });
     return `${t('wa.trades_head')}\n${rows.map((r) => `• ${r.title} — ${fmtNGN(r.amount)} · ${t('wa.pays_on', { date: fmtDate(tl, r.matures_at) })} (${r.certificate_no})`).join('\n')}`;
   }
+  // A team member is talking with this person: pass the message to them instead of Adaeze answering over them.
+  const live = q.get<any>("SELECT * FROM chats WHERE source='telegram' AND external_id=?", chatId);
+  if (live?.status === 'with_person' && Date.now() - new Date(live.updated_at).getTime() < 12 * 3600e3) { flagForTeam(chatId, name, text, u?.id ?? null); return ''; }
   // Anything else: Adaeze answers.
-  const r = await supportAnswer(u, text, tl, `telegram:${chatId}`, { channel: 'Telegram (plain text, short, no markdown)', persona: 'chief', open_trade_lots: openLotsForAgents(), latest_message: text, sender_name: name });
+  const r = await supportAnswer(u, text, tl, `telegram:${chatId}`, { channel: 'Telegram (plain text, short, no markdown)', persona: 'chief', open_trade_lots: openLotsForAgents(), latest_message: text, sender_name: name, no_handover: true, recent_messages: recentTelegram(chatId) });
   if (r.escalate) flagForTeam(chatId, name, text, u?.id ?? null);
   return `${r.reply}\n\n${t(u ? 'wa.menu_hint' : 'tg.guest_hint')}`;
 }

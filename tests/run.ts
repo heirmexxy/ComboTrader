@@ -1443,5 +1443,34 @@ await t('Meta Pixel: only a valid ID turns it on; a sign-up leaves a one-hour, n
   setSetting('meta_pixel_id', '');
 });
 
+await t('Telegram inbox: unclear, confused or job-seeking messages get a plain explanation, not a hand-over; a team reply goes out on Telegram and quiets Adaeze until marked done', async () => {
+  const T = await import('../src/lib/telegram');
+  setSetting('agent_mode', 'rules');
+  const msg = (id: number, text: string) => ({ message_id: id, chat: { id: 888, type: 'private' }, from: { first_name: 'Temmy', language_code: 'en' }, text });
+  for (const [i, text] of [[1, 'Mukoothi amman 2'], [2, 'I need a legit online job'], [3, "Pls I don't understand anything about this"]] as const) {
+    const r = await T.handleTelegram(msg(i, text));
+    eq(r.includes('not a job'), true, `explains ComboTrader: ${text}`);
+  }
+  eq(q.get("SELECT 1 FROM chats WHERE source='telegram' AND external_id='888'"), undefined, 'nobody was asked to step in');
+  await T.handleTelegram(msg(4, 'My withdrawal is missing'));
+  eq(q.val("SELECT status FROM chats WHERE source='telegram' AND external_id='888'"), 'needs_person', 'money questions still go to a person');
+  const admin = mkUser('tgadmin@t.ng');
+  const { config: cfg } = await import('../src/lib/config');
+  const realFetch = globalThis.fetch, oldToken = (cfg as any).telegramBotToken;
+  const calls: any[] = [];
+  (cfg as any).telegramBotToken = 'test-token';
+  globalThis.fetch = (async (_u: any, o: any) => { calls.push(JSON.parse(o.body)); return new Response(JSON.stringify({ ok: true, result: {} })); }) as any;
+  try { await T.replyOnTelegram('888', 'Hello Temmy, I am checking now.', admin); }
+  finally { globalThis.fetch = realFetch; (cfg as any).telegramBotToken = oldToken; }
+  eq(calls[0]?.chat_id, '888', 'sent to that Telegram chat');
+  eq(q.val("SELECT status FROM chats WHERE source='telegram' AND external_id='888'"), 'with_person');
+  eq(String(q.val("SELECT body FROM tg_messages WHERE chat_id='888' AND direction='out' ORDER BY id DESC LIMIT 1")).includes('(ComboTrader team):'), true, 'signed as the team');
+  eq(await T.handleTelegram(msg(5, 'Thank you')), '', 'Adaeze stays quiet while a person is replying');
+  eq(T.telegramConversations('attention').some((r: any) => r.chat_id === '888'), true, 'shows in the inbox');
+  q.run("UPDATE tg_chats SET opted_out=1 WHERE chat_id='888'");
+  let err = ''; try { await T.replyOnTelegram('888', 'hi', admin); } catch (e: any) { err = e.message; }
+  eq(err.includes('/stop'), true, 'no messages after /stop');
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

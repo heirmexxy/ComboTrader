@@ -9,6 +9,7 @@ const x: Record<string, string> = {
   "tg.linked": "Thanks {name}, this Telegram chat is now linked to your ComboTrader account. 🌾",
   "tg.already_linked": "This chat is already linked to {name}’s account. Send /menu for options.",
   "tg.guest_hint": "Send /lots for open lots, /person for a person. New here? Sign up free at https://www.combotrader.com.ng/signup",
+  "tg.explain": "ComboTrader in simple words: Kitovu buys farm produce such as rice and soybeans from farmers for buyers who have already signed to buy it. You can put money into one of these trades, and you are paid back with a return when the trade ends. It is not a job, a loan or a get-rich-quick scheme, and returns are not guaranteed. See how it works: https://www.combotrader.com.ng/how-it-works\nWhat would you like to know?",
   "ref.telegram": "Invite on Telegram",
   'code.body.whatsapp': 'Hi {name}, someone asked to link WhatsApp to your ComboTrader account. If it was you, send this code to ComboTrader on WhatsApp. If not, ignore this email.',
   'wa.menu_guest': 'Hi, I’m Adaeze, AI Chief of Staff at ComboTrader 🌾\nComboTrader, by Kitovu Technology, lets you fund real farm produce deals: your money buys crops that a named buyer has already agreed to purchase, and you can follow every lot from farm to buyer.\n\nAsk me anything about how trades work, payouts or getting started, or reply:\n5 Open Trade Lots\n7 Talk to a person\nAlready a Champion? Reply 1 to link this number to your account and see your wallet and trades here.',

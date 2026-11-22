@@ -45,7 +45,7 @@ import { metaAuth, metaConfigured, metaAuthUrl, metaExchange, metaPages, metaCho
 import { liAuth, liConfigured, liAuthUrl, liExchange, liAdminPages, liChoosePage, liDisconnect, liDaysLeft, liRedirect, liToken } from '../lib/linkedin';
 import { hmac, safeEqual } from '../lib/util';
 import { HttpError, type Ctx } from '../lib/http';
-import { telegramStats, telegramAds, botLink, channelUrl, tgLive, setupTelegramBot, draftTelegramAds } from '../lib/telegram';
+import { telegramStats, telegramAds, botLink, channelUrl, tgLive, setupTelegramBot, draftTelegramAds, telegramConversations, replyOnTelegram } from '../lib/telegram';
 import { campaignFamily } from '../lib/emailhealth';
 
 const page = (c: Ctx, title: string, body: React.ReactNode, actions?: React.ReactNode) => render(c, <AdminLayout title={title} actions={actions}>{body}</AdminLayout>);
@@ -1034,13 +1034,68 @@ get('/admin/emails', 'admin:content', (c) => {
 });
 
 // ---------- Telegram ----------
+const TG_STATUS: Record<string, string> = { needs_person: 'Needs a person', with_person: 'Team replying', closed: 'Done' };
+function TgInbox({ c }: { c: Ctx }) {
+  const f = c.query.f === 'all' ? 'all' : 'attention';
+  const rows = telegramConversations(f);
+  return <Box title="Conversations" id="conversations">
+    <p className="small muted">Adaeze answers everyone first. A conversation lands under <b>Needs a person</b> when someone sends /person or asks about money, withdrawals or their account. Open it to read the whole chat and reply on Telegram. While you are replying, Adaeze stays quiet in that chat for 12 hours.</p>
+    <div className="btn-row"><a className={`btn btn-sm ${f === 'attention' ? 'btn-primary' : 'btn-ghost'}`} href="/admin/telegram#conversations">Needs a person</a><a className={`btn btn-sm ${f === 'all' ? 'btn-primary' : 'btn-ghost'}`} href="/admin/telegram?f=all#conversations">All conversations</a></div>
+    <Table rows={rows} cols={[
+      ['Last message', (r) => <D v={r.last_at} time />],
+      ['Who', (r) => <>{r.user_id ? <a href={`/admin/champions/${r.user_id}`}>{r.name || `Champion #${r.user_id}`}</a> : (r.name || 'Telegram user')}{r.username ? <><br /><span className="small muted">@{r.username}</span></> : null}</>],
+      ['Latest', (r) => <a href={`/admin/telegram/chat/${encodeURIComponent(r.chat_id)}`} className="small">{r.last_dir === 'out' ? 'Us: ' : ''}{String(r.last_body || '—').slice(0, 120)}</a>],
+      ['Messages', (r) => r.n_in],
+      ['Status', (r) => r.opted_out ? 'Sent /stop' : TG_STATUS[r.chat_status] || 'Adaeze handled it'],
+    ]} empty={f === 'all' ? 'Nobody has messaged the bot yet.' : 'Nobody is waiting for a person.'} />
+  </Box>;
+}
+get('/admin/telegram/chat/:chatId', 'admin:support', (c) => {
+  const chatId = String(c.params.chatId);
+  const tg = q.get<any>('SELECT * FROM tg_chats WHERE chat_id=?', chatId);
+  if (!tg) throw new HttpError(404, 'Not found');
+  const ch = q.get<any>("SELECT * FROM chats WHERE source='telegram' AND external_id=?", chatId);
+  const msgs = q.all<any>('SELECT * FROM tg_messages WHERE chat_id=? ORDER BY id DESC LIMIT 200', chatId).reverse();
+  const who = tg.name || (tg.username ? `@${tg.username}` : 'Telegram user');
+  const isTeam = (m: any) => m.direction === 'out' && /\(ComboTrader team\):\n/.test(String(m.body || ''));
+  page(c, `Telegram: ${who}`, <>
+    <p><a href="/admin/telegram#conversations">← Telegram conversations</a></p>
+    <Kpis items={[
+      ['Who', tg.user_id ? <a href={`/admin/champions/${tg.user_id}`}>{who}</a> : who, tg.username ? `@${tg.username}` : (tg.user_id ? 'linked Champion' : 'no ComboTrader account linked')],
+      ['Status', tg.opted_out ? 'Sent /stop' : TG_STATUS[ch?.status] || 'Adaeze handled it', ch?.status === 'with_person' ? 'Adaeze is quiet while you reply' : ''],
+      ['Came from', tg.start_code || 'opened the bot directly'],
+      ['First contact', <D v={tg.created_at} time />],
+    ]} />
+    <Box title="Conversation"><ol className="chat-log">{msgs.map((m) => <li key={m.id} className={m.direction === 'in' ? 'chat-visitor' : isTeam(m) ? 'chat-person' : 'chat-assistant'}>
+      <b>{m.direction === 'in' ? who : isTeam(m) ? 'ComboTrader team' : 'Adaeze (AI)'}</b> <span className="small muted"><D v={m.created_at} time /></span><p>{m.body}</p></li>)}</ol></Box>
+    {tg.opted_out ? <p className="muted">This person sent /stop. Telegram’s rules and ours mean we don’t message them again unless they write first.</p> :
+      <Box title="Reply on Telegram">
+        <form method="post" action={`/admin/telegram/chat/${encodeURIComponent(chatId)}/reply`} className="stack"><Csrf />
+          <textarea name="reply" rows={5} required aria-label="Reply" placeholder="Your reply. It is sent from the ComboTrader bot, signed with your first name." />
+          <div className="btn-row"><button className="btn btn-primary btn-sm">Send on Telegram</button></div>
+        </form>
+        <p className="small muted">Never ask for passwords, PINs or one-time codes. For account questions, ask them to send <code>/link their@email</code> so you can see their account.</p>
+      </Box>}
+    <div className="btn-row">{ch && ch.status !== 'closed' ? <Act action={`/admin/telegram/chat/${encodeURIComponent(chatId)}/done`} label="Mark as done (Adaeze answers again)" /> : null}</div>
+  </>);
+});
+post('/admin/telegram/chat/:chatId/reply', 'admin:support', async (c) => {
+  const chatId = String(c.params.chatId), back = `/admin/telegram/chat/${encodeURIComponent(chatId)}`;
+  try { await replyOnTelegram(chatId, c.str('reply', 3500), c.user!); c.redirect(back, ['ok', 'Sent on Telegram.']); }
+  catch (e: any) { c.redirect(back, ['error', e.message]); }
+});
+post('/admin/telegram/chat/:chatId/done', 'admin:support', (c) => {
+  q.run("UPDATE chats SET status='closed', updated_at=? WHERE source='telegram' AND external_id=?", now(), String(c.params.chatId));
+  c.redirect('/admin/telegram#conversations', ['ok', 'Marked as done. Adaeze will answer this person again.']);
+});
 get('/admin/telegram', 'admin:content', (c) => {
   const st = telegramStats(), ads = telegramAds(), bot = botLink(), ch = channelUrl();
   page(c, 'Telegram', <>
     <p className="muted">How ComboTrader grows on Telegram, within Telegram’s rules: a bot can only reply to people who message it first, so nobody is contacted uninvited and we never post in other people’s groups.</p>
+    <TgInbox c={c} />
     <div className="grid-2 top">
       <Box title="1. The bot: the front door">
-        <p>{tgLive() ? (bot ? <>Connected: <a href={bot} target="_blank" rel="noopener">{bot.replace('https://', '')}</a>.</> : 'Token set; connecting…') : <b>No TELEGRAM_BOT_TOKEN on the server.</b>} Anyone who opens it can ask Adaeze questions, see open lots and ask for a person (chats appear in <a href="/admin/chats">Website chats</a>). Champions send <code>/link their@email</code> to see their wallet, trades and payout dates.</p>
+        <p>{tgLive() ? (bot ? <>Connected: <a href={bot} target="_blank" rel="noopener">{bot.replace('https://', '')}</a>.</> : 'Token set; connecting…') : <b>No TELEGRAM_BOT_TOKEN on the server.</b>} Anyone who opens it can ask Adaeze questions, see open lots and ask for a person (see <a href="#conversations">Conversations</a> above). Champions send <code>/link their@email</code> to see their wallet, trades and payout dates.</p>
         <p className="small muted">Every channel post ends with a link to the bot. {st.people} people have opened it ({st.week} this week); {st.linked} Champions have linked their account.</p>
         {c.can('super') ? <Act action="/admin/telegram/connect" label="Connect / refresh the bot" /> : null}
       </Box>

@@ -307,7 +307,8 @@ export async function supportAnswer(u: User | null, question: string, lang: Lang
       const { data, runId } = await completeJson<{ reply: string; escalate: boolean; reason?: string; general_answer?: string }>('support', {
         fast: true, trigger, persona: typeof extra.persona === 'string' ? extra.persona : undefined,
         system: `${POLICY}\n${BRAND_VOICE}\n${playbookFor('support')}\nYou answer ComboTrader's support questions. Answer using the FAQ and the Champion's own account data below. ` +
-          `Set escalate=true (and say a team member will follow up within one working day) for: anything about money that is missing, late or wrong; withdrawals; complaints; account access; identity checks that failed; anything you cannot answer from the data. ` +
+          `Set escalate=true (and say a team member will follow up within one working day) only for: anything about money that is missing, late or wrong; withdrawals; complaints; account access; identity checks that failed; someone who clearly asks for a person; a specific account question you cannot answer from the data. ` +
+          `Do NOT escalate, answer yourself instead: greetings; unclear, garbled or very short messages (kindly ask what they mean, and offer a one-line summary of ComboTrader); people who say they don't understand (explain ComboTrader in plain words in three short steps and invite one question); off-topic requests such as looking for a job, a loan or quick money (say kindly that ComboTrader is not a job, loan or get-rich-quick platform, explain in one line what it is, and that returns are not guaranteed). ` +
           `Keep replies under 120 words. Answer in ${langName(lang)}. ` +
           `Also write "general_answer": the same answer with no personal details (no names, amounts or dates from the account) so it can be reused for anyone asking this; use "" if the answer depends on this person's account. ` +
           `Return {"reply": string, "escalate": boolean, "reason": string, "general_answer": string}.`,
@@ -335,6 +336,8 @@ export async function supportAnswer(u: User | null, question: string, lang: Lang
   const pick = l && (!m || l.score > m.score) ? { ...l, from: 'learned' } : m ? { ...m, from: 'FAQ', id: 0 } : null;
   const runId = logRun('support', trigger, question, pick ? `${pick.score.toFixed(2)} ${pick.from}: ${pick.q}` : 'no match', 'rules');
   if (pick && pick.score >= 0.35 && !sensitive) { if (pick.id) used(pick.id); return { reply: pick.from === 'FAQ' ? `${pick.q}\n${pick.a}` : `${pick.a}`, escalate: false, reason: `${pick.from}: ${pick.q}`, runId, general: '' }; }
+  // Chat channels (Telegram): explain plainly instead of handing over when the message is simply unclear.
+  if (extra.no_handover && !sensitive) return { reply: translate(lang, 'tg.explain'), escalate: false, reason: 'unclear message: explained ComboTrader', runId, general: '' };
   return { reply: translate(lang, 'agent.handover'), escalate: true, reason: sensitive ? 'money or account matter' : 'no confident answer', runId, general: '' };
 }
 
