@@ -1472,5 +1472,29 @@ await t('Telegram inbox: unclear, confused or job-seeking messages get a plain e
   eq(err.includes('/stop'), true, 'no messages after /stop');
 });
 
+await t('Hardening: Markdown neutralises script-capable HTML; heavy admin jobs go to the worker; gzip is only sent to browsers that accept it', async () => {
+  const { md } = await import('../src/lib/content');
+  const ok = md('**Bold** and <b>bold</b><br><img src="/x.png" alt="">');
+  eq(ok.includes('<strong>Bold</strong>') && ok.includes('<b>bold</b>') && ok.includes('<img src="/x.png"'), true, 'normal formatting and plain HTML still work');
+  for (const bad of ['<script src="https://cdn.jsdelivr.net/npm/x"></script>', '<iframe src="https://evil.example"></iframe>', '<img src=x onerror="alert(1)">', '<a href="javascript:alert(1)">x</a>', '<svg onload=alert(1)>'])
+    eq(/<(script|iframe|svg)\b|<img src=x onerror|<a href="javascript/i.test(md(bad)), false, `neutralised: ${bad}`);
+  const J = await import('../src/lib/jobs');
+  const { config: cfg } = await import('../src/lib/config');
+  const role = (cfg as any).role;
+  (cfg as any).role = 'web';
+  try {
+    q.run('DELETE FROM job_requests');
+    eq((await J.runOrRequestJob('scan', null)).startsWith('queued'), true, 'the website only records the request');
+    eq((await J.runOrRequestJob('scan', null)).startsWith('already waiting'), true, 'no duplicate requests');
+    eq(q.val('SELECT COUNT(*) FROM job_requests WHERE finished_at IS NULL'), 1);
+    let err = ''; try { J.requestJob('drop_tables', null); } catch (e: any) { err = e.message; }
+    eq(err.includes('Unknown job'), true, 'only known jobs');
+  } finally { (cfg as any).role = role; q.run('DELETE FROM job_requests'); }
+  const { acceptsGzip } = await import('../src/lib/http');
+  eq(acceptsGzip({ headers: { 'accept-encoding': 'gzip, deflate, br' } } as any), true);
+  eq(acceptsGzip({ headers: { 'accept-encoding': 'gzip;q=0, br' } } as any), false, 'respects q=0');
+  eq(acceptsGzip({ headers: {} } as any), false);
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -27,7 +27,7 @@ import { audit } from './audit';
 import { userById } from './auth';
 import { config } from './config';
 import { settings } from './settings';
-import { marked } from 'marked';
+import { marked } from './markdown';
 
 function ran(name: string, status: string) {
   q.run('INSERT INTO job_runs (name, last_run, last_status) VALUES (?,?,?) ON CONFLICT(name) DO UPDATE SET last_run=excluded.last_run, last_status=excluded.last_status', name, now(), status.slice(0, 2000));
@@ -77,10 +77,30 @@ export const JOBS: Record<string, () => Promise<string>> = {
   async sequences() { const scan = await scanContacts().catch((e) => `pre-scan failed: ${e.message}`); const r = runSequences(); const p = replanMarketingQueue(); return `${scan}; ${r}; ${p.planned} waiting emails re-planned`; },
   async chief() { return runChief('daily'); },
   async reconcile() { return reconcile(); },
+  async scan() { return scanContacts(5000); },
   async weekly() { return weeklySummary(); },
 };
 
 /** The job running now (for the stall monitor). */
+/** Jobs an admin asked to run now. With a separate worker, the website only records the request and the worker runs it
+ * within a minute: heavy jobs (newsletters, contact checks, agents) must never run inside the website process. */
+export function requestJob(name: string, by: number | null) {
+  if (!JOBS[name]) throw new Error(`Unknown job ${name}`);
+  if (q.get('SELECT 1 FROM job_requests WHERE name=? AND finished_at IS NULL', name)) return 'already waiting';
+  q.insert('job_requests', { name, requested_by: by, requested_at: now() });
+  return 'queued';
+}
+async function runRequestedJobs() {
+  for (const r of q.all<any>('SELECT * FROM job_requests WHERE started_at IS NULL ORDER BY id LIMIT 5')) {
+    q.run('UPDATE job_requests SET started_at=? WHERE id=?', now(), r.id);
+    const res = await runJob(r.name).catch((e) => `error: ${e?.message || e}`);
+    q.run('UPDATE job_requests SET finished_at=?, result=? WHERE id=?', now(), String(res).slice(0, 500), r.id);
+  }
+}
+/** Runs the job here when this process runs jobs; otherwise hands it to the background worker. */
+export async function runOrRequestJob(name: string, by: number | null) {
+  return config.role === 'web' ? `${requestJob(name, by)}: the background worker starts it within a minute` : runJob(name);
+}
 export let currentJob = '';
 export async function runJob(name: string) {
   const fn = JOBS[name];
@@ -101,6 +121,7 @@ export function startScheduler() {
     if (busy) return;
     busy = true;
     try {
+      await runRequestedJobs();
       await runJob('outbox');
       await runJob('publish');
       if (q.get("SELECT 1 FROM social_posts WHERE status='scheduled' AND scheduled_at<=?", now())) await runJob('social_publish');
@@ -191,13 +212,15 @@ export function sendNewsletter(id: number) {
   const html = { a: trackHtmlLinks(raw, { channel: 'newsletter', campaign: `nl-${n.id}-a` }), b: ab ? trackHtmlLinks(raw, { channel: 'newsletter', campaign: `nl-${n.id}-b` }) : '' };
   // One transaction for the whole list: thousands of rows are queued in a moment.
   const plan = marketingPlanner();
-  tx(() => subs.forEach((s, i) => {
+  tx(() => { subs.forEach((s, i) => {
     const v = ab && i % 2 === 1 ? 'b' : 'a';
     const subject = v === 'b' ? n.subject_b : n.subject;
     const unsub = `${config.baseUrl}/newsletter/unsubscribe/${s.token}`;
     queueEmail(s.email, subject, emailShell(escapeHtml(subject), `${html[v]}<p style="font-size:12px;color:#777;margin-top:24px"><a href="${unsub}">Unsubscribe</a></p>`), { marketing: true, campaign: `nl-${n.id}-${v}`, sendAfter: plan(mailGroup(s.email)) });
-  }));
+  });
+  // Marked sent in the same transaction, so a restart half-way can never queue the issue twice.
   q.run("UPDATE newsletters SET status='sent', sent_count=?, send_at=COALESCE(send_at, ?), subject_b=? WHERE id=?", subs.length, now(), ab ? n.subject_b : null, id);
+  });
   return subs.length;
 }
 

@@ -509,8 +509,12 @@ export function ErrorPage({ status, message }: { status: number; message?: strin
       <section className="section"><div className="container narrow center">
         <p className="eyebrow dark">{status}</p>
         <h1>{status === 404 ? c.t('err.404_title') : status === 403 ? c.t('err.forbidden') : c.t('err.generic')}</h1>
-        <p className="big">{status === 404 ? c.t('err.404_body') : message}</p>
-        <a className="btn btn-primary" href="/">{c.t('err.home')}</a>
+        <p className="big">{status === 404 ? c.t('err.404_body') : message || (status === 403 ? c.t('err.forbidden_body') : status >= 500 ? c.t('err.server_body') : null)}</p>
+        <div className="btn-row" style={{ justifyContent: 'center' }}>
+          {status >= 500 && c.method === 'GET' ? <a className="btn btn-primary" href={c.path + c.url.search}>{c.t('err.try_again')}</a> : null}
+          {c.user ? <a className={`btn ${status >= 500 && c.method === 'GET' ? 'btn-ghost' : 'btn-primary'}`} href={c.isAdmin ? '/admin' : '/app'}>{c.t('err.back')}</a> : null}
+          <a className="btn btn-ghost" href="/">{c.t('err.home')}</a>
+        </div>
       </div></section>
     </PublicLayout>
   );

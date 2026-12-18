@@ -14,7 +14,7 @@ import { HttpError, type Ctx } from '../lib/http';
 import { audit } from '../lib/audit';
 import { notify } from '../lib/notify';
 import { userById } from '../lib/auth';
-import { runJob, JOBS } from '../lib/jobs';
+import { runOrRequestJob, JOBS } from '../lib/jobs';
 import { recordPrice } from '../lib/prices';
 import { translate } from '../lib/i18n';
 import { PageHead } from '../views/public/pages';
@@ -143,7 +143,7 @@ function machine(c: Ctx) {
 post('/api/cron/:job', 'public', async (c) => {
   machine(c);
   if (!JOBS[c.params.job]) throw new HttpError(404, 'Unknown job');
-  c.json({ job: c.params.job, status: await runJob(c.params.job) });
+  c.json({ job: c.params.job, status: await runOrRequestJob(c.params.job, null) });
 });
 /** Kitovu's own buying prices from eProcure: { prices: [{ commodity, price_per_kg (naira), market?, date? }] } */
 post('/api/prices/ingest', 'public', (c) => {

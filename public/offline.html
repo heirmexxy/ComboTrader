@@ -1,3 +1,17 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Offline · ComboTrader</title>
-<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#1F4D2B;color:#F7F1E3;font-family:system-ui,Arial,sans-serif;text-align:center;padding:24px}h1{font-size:28px;margin:16px 0 8px}b{color:#D4A017}button{margin-top:20px;background:#D4A017;color:#1F4D2B;border:0;border-radius:10px;padding:12px 22px;font-weight:700;font-size:16px}</style></head>
-<body><main><img src="/icons/icon-192.png?v=2" width="72" height="72" alt=""><h1>Combo<b>Trader</b></h1><p>You’re offline. Check your connection and try again.</p><p lang="fr">Vous êtes hors ligne.</p><button onclick="location.reload()">Try again</button></main></body></html>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ComboTrader</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#1F4D2B;color:#F7F1E3;font-family:system-ui,Arial,sans-serif;text-align:center;padding:24px}main{max-width:420px}h1{font-size:28px;margin:16px 0 8px}b{color:#D4A017}p{line-height:1.5}.small{font-size:14px;opacity:.8}button{margin-top:20px;background:#D4A017;color:#1F4D2B;border:0;border-radius:10px;padding:12px 22px;font-weight:700;font-size:16px;cursor:pointer}</style></head>
+<body><main><img src="/icons/icon-192.png?v=2" width="72" height="72" alt=""><h1>Combo<b>Trader</b></h1>
+<p id="msg">You’re offline. Check your connection and try again.</p>
+<p class="small" id="note">Your money and trades are safe. Nothing is lost while the page can’t load.</p>
+<p class="small" id="retry" aria-live="polite"></p>
+<button id="again" type="button">Try again</button></main>
+<script>
+(function () {
+  var online = navigator.onLine !== false, wait = online ? 10 : 15, left = wait;
+  if (online) document.getElementById('msg').textContent = 'ComboTrader is briefly unavailable, usually for under a minute while it restarts.';
+  var go = function () { location.reload(); };
+  document.getElementById('again').onclick = go;
+  window.addEventListener('online', go);
+  setInterval(function () { left--; if (left <= 0) go(); else document.getElementById('retry').textContent = 'Trying again in ' + left + ' s…'; }, 1000);
+})();
+</script></body></html>

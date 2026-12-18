@@ -31,7 +31,7 @@ export function ChroniclesPage({ posts, cat, search }: { posts: Post[]; cat?: st
             <input id="q" type="search" name="q" defaultValue={search} placeholder={c.t('blog.search')} />
           </form>
         </div>
-        {posts.length === 0 ? <Empty>{c.t('blog.empty')}</Empty> : (
+        {posts.length === 0 ? <Empty>{search ? <>{c.t('blog.no_match', { q: search })} <a href="/chronicles">{c.t('blog.all')}</a></> : c.t('blog.empty')}</Empty> : (
           <div className="grid-3">
             {posts.map((p) => (
               <article key={p.id} className="card post-card">

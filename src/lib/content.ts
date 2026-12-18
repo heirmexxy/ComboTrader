@@ -1,7 +1,7 @@
 import { q, now } from './db';
 import type { Lang } from './i18n';
 import type { Post } from '../views/public/blog';
-import { marked } from 'marked';
+import { marked } from './markdown';
 
 export function faqsFor(lang: Lang) {
   const rows = q.all<{ q: string; a: string }>('SELECT q, a FROM faqs WHERE lang=? ORDER BY sort, id', lang);

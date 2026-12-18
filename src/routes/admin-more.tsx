@@ -4,6 +4,7 @@ import { translate } from '../lib/i18n';
 import { render } from '../views/render';
 import { AdminLayout } from '../views/layout';
 import { metaPixelId } from '../lib/tracking';
+import { runOrRequestJob } from '../lib/jobs';
 import { Box, Kpis, Table, Act, F, Form, N, D, S, naira } from '../views/admin/ui';
 import { Csrf } from '../views/components';
 import { q, now } from '../lib/db';
@@ -29,7 +30,7 @@ import { config } from '../lib/config';
 import { libraryStats, parseContactsDetailed, importContacts, runLibrary, seedLibrary, renderNewsletter, type ListName } from '../lib/library';
 import { BLOG, NEWSLETTERS, SEQUENCES, RESPONSES } from '../content/library';
 import { PLAYBOOK_DOC, PROMISE, SEGMENTS, LOCATIONS, PILLARS, GUARDRAILS, SOURCES } from '../content/playbook';
-import { marked } from 'marked';
+import { marked } from '../lib/markdown';
 import { agentLabel } from '../lib/personas';
 import { libraryCover, newsletterCover } from '../lib/covers';
 import { creditStatus, creditLine } from '../lib/aicost';
@@ -901,7 +902,7 @@ get('/admin/audience/import/:id', 'admin:content', (c) => {
   const cell = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   c.send(200, `\uFEFF${['Line in file,Email (or row text),What happened', ...rows.map((r) => [r.line ?? '', r.email, r.outcome].map(cell).join(','))].join('\r\n')}`, 'text/csv; charset=utf-8', { 'Content-Disposition': `attachment; filename="import-${id}-rows.csv"`, 'Cache-Control': 'no-store' });
 });
-post('/admin/audience/scan', 'admin:content', async (c) => { c.redirect('/admin/audience', ['ok', `Pre-scan: ${await scanContacts(5000)}.`]); });
+post('/admin/audience/scan', 'admin:content', async (c) => { c.redirect('/admin/audience', ['ok', `Address check: ${await runOrRequestJob('scan', c.user!.id)}.`]); });
 post('/admin/audience/import', 'admin:content', (c) => {
   const file = c.files?.file;
   // A spreadsheet (.xlsx) is read sheet-by-cell; a CSV or pasted list as text. Old .xls files must be re-saved.
@@ -919,7 +920,7 @@ post('/admin/audience/import', 'admin:content', (c) => {
     const r = importContacts(rows, { lists, sequence: c.str('sequence', 20), source: c.str('source', 200), consent: c.bool('consent'), by: c.user!.id, fileRows, invalid: parsed.invalid });
     const bad = parsed.invalid.length;
     // The numbers before the check; Chidi starts checking company addresses now and the table below updates as he goes.
-    if (r.toCheck) void scanContacts(5000).catch(() => undefined);
+    if (r.toCheck) void runOrRequestJob('scan', c.user!.id).catch(() => undefined);
     c.redirect('/admin/audience#imports', ['ok', `Import #${r.importId}: ${fileRows} rows. ${r.added} imported: ${r.publicAdded} public email addresses added straight away, ${r.toCheck} company addresses for Chidi to check${r.toCheck ? ' (checking now; you’ll get an email with the final numbers)' : ''}. Not added: ${r.general} general company addresses (info@, admin@…), ${r.dupFile} duplicates in the file, ${r.updated} already in your contacts (updated), ${r.removedBefore} removed before, ${r.optedOut} unsubscribed${bad > 0 ? `, ${bad} rows without a valid email` : ''}. Download “What happened to each row” in the Imports table to check any line.`]);
   } catch (e: any) { c.redirect('/admin/audience', ['error', e.message]); }
 });

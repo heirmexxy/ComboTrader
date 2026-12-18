@@ -874,6 +874,34 @@ CREATE TABLE tg_ads (id INTEGER PRIMARY KEY, code TEXT, text TEXT NOT NULL, stat
 `,
 `
 UPDATE settings SET value = substr(value, 1, length(value) - 1) || ',follow_us"' WHERE key='email_campaigns' AND value NOT LIKE '%follow_us%';
+`,`
+CREATE TABLE IF NOT EXISTS job_requests (id INTEGER PRIMARY KEY, name TEXT NOT NULL, requested_by INTEGER, requested_at TEXT NOT NULL, started_at TEXT, finished_at TEXT, result TEXT);
+CREATE INDEX IF NOT EXISTS job_requests_open ON job_requests(started_at, id);
+CREATE INDEX IF NOT EXISTS notifications_user ON notifications(user_id, id);
+CREATE INDEX IF NOT EXISTS payments_user ON payments(user_id);
+CREATE INDEX IF NOT EXISTS payments_status ON payments(status);
+CREATE INDEX IF NOT EXISTS withdrawals_user ON withdrawals(user_id);
+CREATE INDEX IF NOT EXISTS withdrawals_status ON withdrawals(status);
+CREATE INDEX IF NOT EXISTS trail_events_lot ON trail_events(lot_id);
+CREATE INDEX IF NOT EXISTS circle_slots_circle ON circle_slots(circle_id);
+CREATE INDEX IF NOT EXISTS circle_slots_user ON circle_slots(user_id);
+CREATE INDEX IF NOT EXISTS login_events_user ON login_events(user_id);
+CREATE INDEX IF NOT EXISTS bank_accounts_user ON bank_accounts(user_id);
+CREATE INDEX IF NOT EXISTS tickets_user ON tickets(user_id);
+CREATE INDEX IF NOT EXISTS tickets_status ON tickets(status);
+CREATE INDEX IF NOT EXISTS audit_log_action ON audit_log(action);
+CREATE INDEX IF NOT EXISTS agent_runs_created ON agent_runs(created_at);
+CREATE INDEX IF NOT EXISTS agent_runs_agent ON agent_runs(agent);
+CREATE INDEX IF NOT EXISTS social_posts_status ON social_posts(status, scheduled_at);
+CREATE INDEX IF NOT EXISTS social_posts_ref ON social_posts(ref);
+CREATE INDEX IF NOT EXISTS subscribers_status ON subscribers(status);
+CREATE INDEX IF NOT EXISTS waitlist_email ON waitlist(email);
+CREATE INDEX IF NOT EXISTS entries_journal ON entries(journal_id);
+CREATE INDEX IF NOT EXISTS referral_rewards_referrer ON referral_rewards(referrer_id);
+CREATE INDEX IF NOT EXISTS agent_actions_kind ON agent_actions(kind);
+CREATE INDEX IF NOT EXISTS link_clicks_created ON link_clicks(created_at);
+CREATE INDEX IF NOT EXISTS newsletters_status ON newsletters(status, send_at);
+CREATE INDEX IF NOT EXISTS tg_chats_last ON tg_chats(last_at);
 `,
 ];
 

@@ -518,7 +518,7 @@ export function campaignAudience(c: string): Recipient[] {
       const lot = q.get<any>("SELECT l.* FROM lots l WHERE l.status='open' AND l.closes_at BETWEEN ? AND ? AND (SELECT COALESCE(SUM(t.amount),0) FROM trades t WHERE t.lot_id=l.id AND t.status!='cancelled') < l.target_amount * 0.9 ORDER BY l.closes_at", d(1), d(3));
       if (!lot) return [];
       const date = new Date(lot.closes_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
-      return q.all<any>(`SELECT u.* FROM users u WHERE ${base} AND EXISTS (SELECT 1 FROM payments p WHERE p.user_id=u.id AND p.status='success') AND NOT EXISTS (SELECT 1 FROM trades t WHERE t.user_id=u.id AND t.lot_id=?) AND ${notSent(`'${lot.code}'`)} LIMIT 500`, lot.id)
+      return q.all<any>(`SELECT u.* FROM users u WHERE ${base} AND EXISTS (SELECT 1 FROM payments p WHERE p.user_id=u.id AND p.status='success') AND NOT EXISTS (SELECT 1 FROM trades t WHERE t.user_id=u.id AND t.lot_id=?) AND ${notSent('?')} LIMIT 500`, lot.id, lot.code)
         .map((u) => ({ user_id: u.id, ref: lot.code, vars: { ...name(u), lot: lot.title, date } }));
     }
     case 'new_lot': {
@@ -526,7 +526,7 @@ export function campaignAudience(c: string): Recipient[] {
       const lot = q.get<any>("SELECT * FROM lots WHERE status='open' AND closes_at>? AND COALESCE(opened_at, created_at)>=? ORDER BY COALESCE(opened_at, created_at) DESC", now(), d(-3));
       if (!lot) return [];
       const r = rangeOf(lot);
-      return q.all<any>(`SELECT u.* FROM users u WHERE ${base} AND EXISTS (SELECT 1 FROM payments p WHERE p.user_id=u.id AND p.status='success') AND NOT EXISTS (SELECT 1 FROM trades t WHERE t.user_id=u.id AND t.lot_id=?) AND ${notSent(`'${lot.code}'`)} LIMIT 500`, lot.id)
+      return q.all<any>(`SELECT u.* FROM users u WHERE ${base} AND EXISTS (SELECT 1 FROM payments p WHERE p.user_id=u.id AND p.status='success') AND NOT EXISTS (SELECT 1 FROM trades t WHERE t.user_id=u.id AND t.lot_id=?) AND ${notSent('?')} LIMIT 500`, lot.id, lot.code)
         .map((u) => ({ user_id: u.id, ref: lot.code, vars: { ...name(u), lot: lot.title, rates: r.rates, periods: r.periods } }));
     }
   }

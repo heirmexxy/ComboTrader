@@ -161,6 +161,59 @@ $$('[data-share]').forEach((b) => {
 
 // ---------- Confirm dialogs on risky admin actions ----------
 $$<HTMLFormElement>('form[data-confirm]').forEach((f) => f.addEventListener('submit', (e) => { if (!window.confirm(f.dataset.confirm || '')) e.preventDefault(); }));
+
+// ---------- Busy state: a POST form shows "Working…" and can't be sent twice by a double tap (payments, commits) ----------
+// Registered after the confirm handler, so a cancelled confirm is respected. Buttons come back after 15 s (a download
+// never leaves the page) and when the browser restores the page from its back/forward cache.
+document.addEventListener('submit', (e) => {
+  const f = e.target as HTMLFormElement;
+  if (e.defaultPrevented || f.method.toLowerCase() !== 'post' || f.target === '_blank' || f.hasAttribute('data-no-busy')) return;
+  if (f.dataset.busy === '1') { e.preventDefault(); return; }
+  f.dataset.busy = '1';
+  const btns = Array.from(f.querySelectorAll<HTMLButtonElement | HTMLInputElement>('button:not([type=button]), input[type=submit]'));
+  const sub = (e as SubmitEvent).submitter as HTMLButtonElement | null;
+  // The clicked button's name/value must still be sent, so it is disabled only after the browser has read the form.
+  setTimeout(() => btns.forEach((b) => { b.disabled = true; b.setAttribute('aria-busy', 'true'); if (b === sub && b.tagName === 'BUTTON') { b.dataset.label = b.textContent || ''; b.textContent = boot.s.working || 'Working…'; } }), 0);
+  setTimeout(() => unbusy(f), 15_000);
+});
+function unbusy(f: HTMLFormElement) {
+  delete f.dataset.busy;
+  f.querySelectorAll<HTMLButtonElement>('[aria-busy]').forEach((b) => { b.disabled = false; b.removeAttribute('aria-busy'); if (b.dataset.label !== undefined) { b.textContent = b.dataset.label; delete b.dataset.label; } });
+}
+window.addEventListener('pageshow', (e) => { document.documentElement.classList.remove('navigating'); if (e.persisted) $$<HTMLFormElement>('form[data-busy]').forEach(unbusy); });
+// Slow networks: a loading bar along the top once the next page takes longer than 250 ms.
+let navTimer = 0;
+const navigating = () => { clearTimeout(navTimer); navTimer = window.setTimeout(() => document.documentElement.classList.add('navigating'), 250); };
+document.addEventListener('submit', (e) => { const f = e.target as HTMLFormElement; if (!e.defaultPrevented && f.target !== '_blank' && !f.hasAttribute('data-no-busy')) navigating(); });
+document.addEventListener('click', (e) => {
+  const a = (e.target as Element).closest?.('a[href]') as HTMLAnchorElement | null;
+  if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target || a.hasAttribute('download')) return;
+  const u = new URL(a.href, location.href);
+  if (u.origin === location.origin && !(u.pathname === location.pathname && u.hash)) navigating();
+});
+
+// ---------- Unsent text survives an expired session ----------
+// Long text typed into a form (newsletters, posts, replies, support messages) is kept in this tab while typing. If the
+// session expires and the form is lost, the text is put back when the page is opened again. A page that shows a
+// success message means it was sent, so the saved copy is dropped. Passwords and short fields are never kept.
+(() => {
+  const key = (t: HTMLTextAreaElement) => `ct-draft:${location.pathname}:${t.form?.getAttribute('action') || ''}:${t.name}`;
+  const store = { get: (k: string) => { try { return sessionStorage.getItem(k); } catch { return null; } }, set: (k: string, v: string) => { try { sessionStorage.setItem(k, v); } catch { /* full or private mode */ } }, del: (k: string) => { try { sessionStorage.removeItem(k); } catch { /* ignore */ } } };
+  const sent = !!document.querySelector('.flash-ok');
+  $$<HTMLTextAreaElement>('form[method=post] textarea[name]').forEach((t) => {
+    const k = key(t);
+    if (sent) { store.del(k); return; }
+    const saved = store.get(k);
+    if (saved && !t.value.trim()) {
+      t.value = saved;
+      const note = document.createElement('p');
+      note.className = 'small muted'; note.setAttribute('role', 'status'); note.textContent = boot.s.draftRestored || 'We restored text you hadn’t sent yet.';
+      t.insertAdjacentElement('afterend', note);
+    }
+    let timer = 0;
+    t.addEventListener('input', () => { clearTimeout(timer); timer = window.setTimeout(() => (t.value.trim().length >= 20 ? store.set(k, t.value) : store.del(k)), 400); });
+  });
+})();
 $$<HTMLInputElement>('[data-check-all]').forEach((all) => all.addEventListener('change', () => {
   $$<HTMLInputElement>('input[type=checkbox][name="ids[]"]', all.closest('form') || document).forEach((x) => (x.checked = all.checked));
 }));

@@ -19,7 +19,7 @@ import { createPost, planForLot, lotPushAudience, proposeCampaign, postIntroSeri
 import { runLibrary } from './library';
 import { fmtNGN, lagosNow } from './util';
 import { offMessage, playbookFor, TARGETS_90, PROSPECT_SEGMENTS, PROSPECT_REGIONS } from '../content/playbook';
-import { marked } from 'marked';
+import { marked } from './markdown';
 import { PERSONAS } from './personas';
 import { emailHealth } from './emailhealth';
 import { creditStatus, creditLine, usd } from './aicost';

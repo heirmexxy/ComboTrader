@@ -15,7 +15,7 @@ import { paystackFloat } from '../lib/paysync';
 import { replyByEmail } from '../lib/chat';
 import { allCircles, createCircle, expireCircles, getCircle } from '../lib/circles';
 import { recordPrice, crawlPrices, latestPrices } from '../lib/prices';
-import { notifyWaitlist, runJob, JOBS, sendNewsletter } from '../lib/jobs';
+import { notifyWaitlist, runOrRequestJob, JOBS, sendNewsletter } from '../lib/jobs';
 import { settings, setSetting, DEFAULTS, type SettingKey } from '../lib/settings';
 import { notify, queueEmail, emailShell, escapeHtml } from '../lib/notify';
 import { audit } from '../lib/audit';
@@ -88,7 +88,7 @@ get('/admin', 'admin:any', async (c) => {
 });
 post('/admin/jobs/:name', 'admin:super', async (c) => {
   if (!JOBS[c.params.name]) throw new HttpError(404, 'Unknown job');
-  const r = await runJob(c.params.name);
+  const r = await runOrRequestJob(c.params.name, c.user!.id);
   audit(c.user!.id, 'job.run', c.params.name, r, c.ip);
   c.back('/admin', ['ok', `${c.params.name}: ${r}`.slice(0, 300)]);
 });
@@ -872,8 +872,15 @@ post('/admin/newsletter', 'admin:content', (c) => {
   c.redirect('/admin/newsletter', ['ok', sa ? 'Issue scheduled.' : 'Draft saved.']);
 });
 post('/admin/newsletter/:id/send', 'admin:content', (c) => {
-  const n = sendNewsletter(Number(c.params.id));
-  audit(c.user!.id, 'newsletter.send', `newsletter:${c.params.id}`, n, c.ip);
+  const id = Number(c.params.id);
+  if (config.role === 'web') {
+    // The background worker queues it (thousands of emails must not be prepared inside the website).
+    const r = q.run("UPDATE newsletters SET status='scheduled', send_at=? WHERE id=? AND status IN ('draft','scheduled')", now(), id);
+    audit(c.user!.id, 'newsletter.send', `newsletter:${id}`, 'handed to the worker', c.ip);
+    return c.redirect('/admin/newsletter', r.changes ? ['ok', 'Sending: the background worker queues this issue within a minute. Refresh to see the count.'] : ['error', 'This issue was already sent.']);
+  }
+  const n = sendNewsletter(id);
+  audit(c.user!.id, 'newsletter.send', `newsletter:${id}`, n, c.ip);
   c.redirect('/admin/newsletter', ['ok', `Queued for ${n} subscribers.`]);
 });
 

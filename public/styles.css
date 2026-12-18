@@ -634,3 +634,10 @@ a.header-badge:hover { text-decoration: underline; }
 @media print { .assist { display: none; } }
 .cookie-banner:not([hidden]) ~ .assist, .install-banner:not([hidden]) ~ .assist { display: none; }
 .assist [hidden], .assist[hidden] { display: none !important; }
+
+/* Busy and slow-network feedback: a pressed button says "Working…", and a thin bar runs along the top while the next
+   page loads (shown only if it takes longer than a quarter of a second). */
+.btn[aria-busy="true"], button[aria-busy="true"] { opacity: .75; cursor: progress; }
+html.navigating::before { content: ""; position: fixed; top: 0; left: 0; height: 3px; width: 100%; z-index: 9999; background: linear-gradient(90deg, transparent, var(--gold, #D4A017), transparent); background-size: 50% 100%; background-repeat: no-repeat; animation: ct-nav 1.1s ease-in-out infinite; }
+@keyframes ct-nav { from { background-position: -50% 0; } to { background-position: 150% 0; } }
+@media (prefers-reduced-motion: reduce) { html.navigating::before { animation: none; background: var(--gold, #D4A017); opacity: .6; } }

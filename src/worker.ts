@@ -9,7 +9,9 @@ import { backfillCovers } from './lib/covers';
 import { setSetting } from './lib/settings';
 import { startStallGuard } from './lib/stallguard';
 import { setupTelegramBot } from './lib/telegram';
+import { guardProcess } from './lib/guard';
 
+guardProcess('background worker');
 openDb();
 bootstrap();
 try { seedLibrary(); } catch (e) { console.error('library seed failed', e); }

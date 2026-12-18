@@ -1,5 +1,6 @@
 // Minimal HTTP context: parsing, cookies, CSRF, flash, responses.
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { gzipSync } from 'node:zlib';
 import { config } from './config';
 import { hmac, randomToken, safeEqual } from './util';
 import type { Lang } from './i18n';
@@ -82,6 +83,12 @@ export class Ctx {
     return true;
   }
   send(status: number, body: string | Buffer, type = 'text/plain; charset=utf-8', extra: Record<string, string> = {}) {
+    // Pages and JSON over 1 KB are gzipped for browsers that accept it (about 5x smaller on slow mobile networks).
+    if (this.method !== 'HEAD' && /^(text\/|application\/json)/.test(type) && Buffer.byteLength(body) > 1024 && acceptsGzip(this.req)) {
+      const z = gzipSync(body, { level: 5 });
+      if (this.head(status, { 'Content-Type': type, 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding', ...extra })) this.res.end(z);
+      return;
+    }
     if (this.head(status, { 'Content-Type': type, ...extra })) this.res.end(body);
   }
   html(body: string, status = 200) { this.send(status, body, 'text/html; charset=utf-8', { 'Cache-Control': 'no-store' }); }
@@ -165,4 +172,10 @@ function parseMultipart(buf: Buffer, boundary: string) {
     pos = next;
   }
   return { fields, files };
+}
+
+/** Whether the browser accepts gzip (and didn't explicitly refuse it with q=0). */
+export function acceptsGzip(req: IncomingMessage) {
+  const a = String(req.headers['accept-encoding'] || '');
+  return /\bgzip\b/.test(a) && !/\bgzip\s*;\s*q=0(\.0*)?\b/.test(a);
 }

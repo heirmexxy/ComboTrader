@@ -1,7 +1,7 @@
 // Content library engine. Loads the library into the agents (support answers, outreach and lifecycle email
 // variants), sends the email sequences to opted-in contacts one step at a time, and proposes the next blog
 // post (weekly) and newsletter (fortnightly) for approval. Works the same with or without AI.
-import { marked } from 'marked';
+import { marked } from './markdown';
 import { q, now } from './db';
 import { config } from './config';
 import { settings, setSetting } from './settings';

@@ -1,12 +1,15 @@
 import { seedLibrary } from './lib/library';
 import { captureSource } from './lib/tracking';
 import http from 'node:http';
+import { pipeline } from 'node:stream';
+import { gzipSync } from 'node:zlib';
+import { guardProcess } from './lib/guard';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createElement as h } from 'react';
 import { config } from './lib/config';
 import { openDb, q } from './lib/db';
-import { Ctx, HttpError } from './lib/http';
+import { Ctx, HttpError, acceptsGzip } from './lib/http';
 import { match } from './lib/router';
 import { loadSession } from './lib/auth';
 import { detectLang, isLang, translate, setOverrideLoader } from './lib/i18n';
@@ -51,6 +54,8 @@ const CSP = [
   "frame-ancestors 'none'", "base-uri 'self'", "object-src 'none'",
 ].join('; ');
 
+const COMPRESSIBLE = /\.(css|js|svg|json|webmanifest|txt|html)$/i;
+const gzCache = new Map<string, { mtime: number; data: Buffer }>();
 function serveFile(c: Ctx, root: string, rel: string, cache: string) {
   const file = path.resolve(root, '.' + path.posix.normalize('/' + rel));
   if (!file.startsWith(root + path.sep)) return false;
@@ -63,8 +68,18 @@ function serveFile(c: Ctx, root: string, rel: string, cache: string) {
   const headers: Record<string, string | number> = { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Content-Length': st.size, 'Cache-Control': cache, ETag: etag, 'X-Content-Type-Options': 'nosniff' };
   // Ad creatives and zips download as files (phones otherwise open them in a viewer, or save them with the wrong type).
   if (rel.startsWith('/brand/ads/') || file.endsWith('.zip')) headers['Content-Disposition'] = `attachment; filename="${path.basename(file).replace(/[^\w.-]/g, '')}"`;
+  // Text assets (CSS, JS, SVG, JSON) go out gzipped, compressed once and kept in memory until the file changes.
+  if (COMPRESSIBLE.test(file) && acceptsGzip(c.req) && st.size > 1024 && st.size < 2_000_000) {
+    let z = gzCache.get(file);
+    if (!z || z.mtime !== st.mtimeMs) { z = { mtime: st.mtimeMs, data: gzipSync(fs.readFileSync(file), { level: 9 }) }; gzCache.set(file, z); }
+    headers['Content-Encoding'] = 'gzip'; headers['Content-Length'] = z.data.length; headers.Vary = 'Accept-Encoding';
+    c.res.writeHead(200, headers);
+    c.res.end(c.method === 'HEAD' ? undefined : z.data);
+    return true;
+  }
   c.res.writeHead(200, headers);
-  if (c.method === 'HEAD') c.res.end(); else fs.createReadStream(file).pipe(c.res);
+  // A file removed mid-read (e.g. during a deploy) must not crash the server: end that one response instead.
+  if (c.method === 'HEAD') c.res.end(); else pipeline(fs.createReadStream(file), c.res, (e) => { if (e && e.code !== 'ERR_STREAM_PREMATURE_CLOSE') console.warn(`[static] ${rel}: ${e.message}`); });
   return true;
 }
 
@@ -139,6 +154,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
 }
 
 export function start() {
+  guardProcess('website');
   openDb();
   bootstrap();
   const web = config.role === 'web';
@@ -150,7 +166,21 @@ export function start() {
     setTimeout(() => void setupTelegramBot().catch((e) => console.error('Telegram bot setup failed:', e.message)), 10_000);
   }
   setOverrideLoader(() => q.all('SELECT key, lang, value FROM page_text'));
-  const server = http.createServer((req, res) => { handle(req, res); });
+  const server = http.createServer((req, res) => {
+    // Last line of defence: an error while reporting an error ends this one request, never the whole site.
+    handle(req, res).catch((e) => { console.error('[request]', e); try { if (!res.headersSent) { res.statusCode = 500; res.end('Error'); } else res.destroy(); } catch { /* socket gone */ } });
+  });
+  // Slow or stuck clients can't hold connections open forever.
+  server.headersTimeout = 30_000; server.requestTimeout = 120_000; server.keepAliveTimeout = 65_000;
+  // Restarts (deploys, systemd) finish the requests in flight before exiting, instead of cutting them off.
+  const stop = (sig: string) => {
+    console.log(`${sig}: finishing open requests, then stopping`);
+    server.close(() => process.exit(0));
+    server.closeIdleConnections();
+    setTimeout(() => process.exit(0), 8_000).unref();
+  };
+  process.once('SIGTERM', () => stop('SIGTERM'));
+  process.once('SIGINT', () => stop('SIGINT'));
   server.listen(config.port, config.bindHost, () => console.log(`ComboTrader ${web ? 'website' : 'website and jobs'} listening on ${config.baseUrl} (port ${config.port})${config.paystackDemo ? ' — Paystack DEMO mode' : ''}`));
   watchStalls();
   if (!web && config.runScheduler) startScheduler();

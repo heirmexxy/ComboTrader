@@ -69,9 +69,10 @@ export function marketingDailyCap(at = Date.now()) {
   const s = settings();
   let start = String(s.email_warmup_start || '');
   if (!start) { start = now(); setSetting('email_warmup_start', start); }
-  // Weekdays since the warm-up started (the first sending day is 0).
+  // Weekdays since the warm-up started (the first sending day is 0). A warm-up started after 19:00 or at a weekend
+  // begins on the next sending day, so the first day that can actually send still gets the gentlest step.
   let day = 0;
-  const startDay = Date.parse(`${lagosDayOf(Date.parse(start))}T00:00:00Z`), atDay = Date.parse(`${lagosDayOf(at)}T00:00:00Z`);
+  const startDay = Date.parse(`${lagosDayOf(fitWindow(Date.parse(start)))}T00:00:00Z`), atDay = Date.parse(`${lagosDayOf(at)}T00:00:00Z`);
   for (let t = startDay + 864e5; t <= atDay; t += 864e5) { const wd = new Date(t).getUTCDay(); if (wd !== 0 && wd !== 6) day++; }
   const steps = String(s.email_warmup_steps || '300,600,1000,2000').split(',').map((x) => Number(x.trim())).filter((x) => x > 0);
   let cap = Math.max(1, Math.min(Number(s.sequence_daily_cap || 2000), steps[Math.min(day, steps.length - 1)] || 300));
@@ -187,7 +188,8 @@ export function nextMarketingSlot(group = 'company') { return marketingPlanner()
 export function replanMarketingQueue() {
   const plan = marketingPlanner({ ignoreQueued: true });
   const rows = q.all<any>("SELECT id, rgroup FROM outbox WHERE kind='marketing' AND status='queued' ORDER BY (rgroup='company'), id");
-  tx(() => { for (const r of rows) q.run('UPDATE outbox SET send_after=? WHERE id=?', plan(r.rgroup || 'company'), r.id); });
+  // Small batches: the website shares this database and waits while a write is open, so no single write may run long.
+  for (let i = 0; i < rows.length; i += 500) tx(() => { for (const r of rows.slice(i, i + 500)) q.run('UPDATE outbox SET send_after=? WHERE id=?', plan(r.rgroup || 'company'), r.id); });
   const lastSlot = rows.length ? q.val("SELECT MAX(send_after) FROM outbox WHERE kind='marketing' AND status='queued'") as string : null;
   return { planned: rows.length, last: lastSlot };
 }
