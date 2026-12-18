@@ -1,6 +1,6 @@
 // Scheduled work. Runs in-process every minute (RUN_SCHEDULER=true), or from a system cron:
 //   npm run job -- <name>        e.g. npm run job -- prices
-import { q, now, tx } from './db';
+import { q, now, tx, rawDb } from './db';
 import { flushOutbox, notify, queueEmail, emailShell, escapeHtml, marketingPlanner, mailGroup, replanMarketingQueue } from './notify';
 import { crawlPrices } from './prices';
 import { expireCircles } from './circles';
@@ -76,7 +76,12 @@ export const JOBS: Record<string, () => Promise<string>> = {
   async library() { seedLibrary(); const r = runLibrary(); const n = await backfillCovers(40).catch(() => 0); return `${r}${n ? `; ${n} covers made` : ''}`; },
   async sequences() { const scan = await scanContacts().catch((e) => `pre-scan failed: ${e.message}`); const r = runSequences(); const p = replanMarketingQueue(); return `${scan}; ${r}; ${p.planned} waiting emails re-planned`; },
   async chief() { return runChief('daily'); },
-  async reconcile() { return reconcile(); },
+  async reconcile() {
+    const r = await reconcile();
+    // Nightly (02:00): fold the write-ahead log back into the database and shrink it to nothing.
+    try { const c: any = rawDb().prepare('PRAGMA wal_checkpoint(TRUNCATE)').get(); return `${r}; database log ${c?.busy ? 'partly' : 'fully'} folded in`; }
+    catch (e: any) { return `${r}; log fold skipped (${e.message})`; }
+  },
   async scan() { return scanContacts(5000); },
   async weekly() { return weeklySummary(); },
 };

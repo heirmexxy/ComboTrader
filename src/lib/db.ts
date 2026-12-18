@@ -909,7 +909,9 @@ export function openDb(file = config.dbFile) {
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
   db = new DatabaseSync(file);
   stmts.clear();
-  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+  // journal_size_limit: after a big burst of writes (a newsletter, a re-plan) the write-ahead log shrinks back to 64 MB
+  // instead of staying at its largest size and slowing reads.
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA journal_size_limit = 67108864;');
   const v = Number((db.prepare('PRAGMA user_version').get() as any).user_version);
   for (let i = v; i < MIGRATIONS.length; i++) {
     db.exec('BEGIN');
